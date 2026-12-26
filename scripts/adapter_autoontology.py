@@ -118,6 +118,10 @@ def tbox_of(build):
     return out
 
 
+def _chunk_ref(evidence):
+    return {"chunk_id": evidence["chunk_id"]} if evidence.get("chunk_id") else {}
+
+
 def _propose(term, types, g, model, ledger):
     """One model call for one ungrounded Term -> (status, proposal).
     status: ok — the quote is one of the term's own, byte for byte · snapped — the same
@@ -158,9 +162,10 @@ def _propose(term, types, g, model, ledger):
             return bad(f"part of own quote [{part[0]}], not the quote" if part else
                        f"own quote [{more[0]}] with more added" if more else "not one of the term's quotes")
         q, status = both[0], "snapped"
-    doc = next(x.get("source", "?") for x in term["evidence"] if x.get("quote") == q)
+    evidence = next(x for x in term["evidence"] if x.get("quote") == q)
     return status, {"term_id": term["id"], "name": term["name"], "domain": term["domain"],
-                    "from_type": term["ontology_type"], "to_type": typ, "quote": q, "doc": doc,
+                    "from_type": term["ontology_type"], "to_type": typ, "quote": q,
+                    "doc": evidence.get("source", "?"), **_chunk_ref(evidence),
                     "why": str(out.get("why") or "")[:200], **({"snapped": True} if status == "snapped" else {})}
 
 
@@ -199,9 +204,9 @@ def retype(term, p, judge_model, K=None):
     """The re-typed Term: the judged quote first with its verdict; the term's other
     quotes follow unjudged — their old verdicts were about the old typing and say
     nothing about this one."""
-    ev = [{"quote": p["quote"], "source": p["doc"], "verdict": "grounded",
+    ev = [{"quote": p["quote"], "source": p["doc"], **_chunk_ref(p), "verdict": "grounded",
            "by": f"judge:{judge_model}", "reason": p.get("judge_reason")}]
-    ev += [{"quote": x.get("quote"), "source": x.get("source", "?"), "verdict": "unjudged"}
+    ev += [{"quote": x.get("quote"), "source": x.get("source", "?"), **_chunk_ref(x), "verdict": "unjudged"}
            for x in term["evidence"] if x.get("quote") != p["quote"]]
     K = _kernel(K)
     return dict(term, id=f"ao:term:{K._h(term['domain'], K._nk(term['name']), p['to_type'])}",
